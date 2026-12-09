@@ -22,12 +22,13 @@ jobs:
 
       - name: Create Flutter Project & Build APK
         run: |
-          flutter create --project-name zam_zam_bakers --org com.zamzambakers /tmp/app
+          flutter create --project-name zamzam --org com.food /tmp/app
           rm -rf /tmp/app/lib
           cp -r lib /tmp/app/lib
-          sed -i 's|android:label="zam_zam_bakers"|android:label="Zam Zam Bakers"|' /tmp/app/android/app/src/main/AndroidManifest.xml
+          sed -i 's|android:label="zamzam"|android:label="Zam Zam Bakers"|' /tmp/app/android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' /tmp/app/android/app/src/main/AndroidManifest.xml
           cd /tmp/app
+          flutter pub add firebase_core cloud_firestore
           flutter pub get
           flutter build apk --release
 
