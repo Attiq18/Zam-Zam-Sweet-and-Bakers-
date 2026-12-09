@@ -25,6 +25,7 @@ jobs:
           flutter create --project-name zamzam --org com.food /tmp/app
           rm -rf /tmp/app/lib
           cp -r lib /tmp/app/lib
+          if [ -f icon.png ]; then cp icon.png /tmp/app/icon.png; fi
           sed -i 's|android:label="zamzam"|android:label="Zam Zam Bakers"|' /tmp/app/android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' /tmp/app/android/app/src/main/AndroidManifest.xml
           cd /tmp/app
@@ -34,6 +35,11 @@ jobs:
             printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle
           fi
           flutter pub add firebase_core cloud_firestore
+          if [ -f icon.png ]; then
+            printf '\nflutter_launcher_icons:\n  android: true\n  ios: true\n  image_path: "icon.png"\n' >> pubspec.yaml
+            flutter pub add --dev flutter_launcher_icons
+            dart run flutter_launcher_icons
+          fi
           flutter pub get
           flutter build apk --release
 
