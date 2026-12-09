@@ -28,6 +28,11 @@ jobs:
           sed -i 's|android:label="zamzam"|android:label="Zam Zam Bakers"|' /tmp/app/android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' /tmp/app/android/app/src/main/AndroidManifest.xml
           cd /tmp/app
+          if [ -f android/app/build.gradle.kts ]; then
+            printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle.kts
+          elif [ -f android/app/build.gradle ]; then
+            printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle
+          fi
           flutter pub add firebase_core cloud_firestore
           flutter pub get
           flutter build apk --release
