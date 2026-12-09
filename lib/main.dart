@@ -496,8 +496,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     ),
                     child: Row(
                       children: [
-                        Ex
-                                                Expanded(
+                      Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -921,8 +920,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            mainAxisAlignm
-                                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text('Order #${o['orderId'] ?? ''}',
                                   style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -1380,8 +1378,7 @@ class _AdminSettingsTabState extends State<_AdminSettingsTab> {
         const SizedBox(height: 12),
         TextField(
           controller: _nameCtrl,
-          decoration: const InputDecoration(labelText: 'Bakery Ka Naam', filled: true, fillColor
-                                                      decoration: const InputDecoration(labelText: 'Bakery Ka Naam', filled: true, fillColor: Colors.white),
+         decoration: const InputDecoration(labelText: 'Bakery Ka Naam', filled: true, fillColor: Colors.white),
         ),
         const SizedBox(height: 10),
         TextField(
