@@ -997,6 +997,8 @@ bool _isKgCategory(String cat) =>
                   final status = (o['status'] ?? 'Pending').toString();
                   final step = stages.indexOf(status);
                   final total = (o['totalAmount'] as num?)?.toDouble() ?? 0.0;
+                  final rating = (o['rating'] as num?)?.toInt() ?? 0;
+                  final review = (o['review'] ?? '').toString();
                   return Card(
                     color: Colors.white,
                     margin: const EdgeInsets.only(bottom: 14),
@@ -1033,6 +1035,51 @@ bool _isKgCategory(String cat) =>
                                         style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: done ? FontWeight.bold : FontWeight.normal)),
+                                    if (status == 'Delivered') ...[
+                            const Divider(height: 20),
+                            if (rating == 0)
+                              SizedBox(
+                                width: double.infinity,
+                                child: ElevatedButton.icon(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFFD48C2A),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                  ),
+                                  icon: const Icon(Icons.star),
+                                  label: const Text('Order ki Rating Dein (1-5 Stars)',
+                                      style: TextStyle(fontWeight: FontWeight.bold)),
+                                  onPressed: () => _showRatingDialog(docs[i].id),
+                                ),
+                              )
+                            else
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      const Text('Aapki Rating: ',
+                                          style: TextStyle(fontWeight: FontWeight.bold)),
+                                      ...List.generate(
+                                        5,
+                                        (s) => Icon(
+                                          s < rating ? Icons.star : Icons.star_border,
+                                          color: const Color(0xFFD48C2A),
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  if (review.isNotEmpty)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text('Review: "$review"',
+                                          style: const TextStyle(
+                                              fontStyle: FontStyle.italic, color: Color(0xFF5C432D))),
+                                    ),
+                                ],
+                              ),
+                          ],
                                   ],
                                 ),
                               );
@@ -1054,7 +1101,73 @@ bool _isKgCategory(String cat) =>
       ],
     );
   }
-
+  void _showRatingDialog(String docId) {
+    int stars = 5;
+    final revCtrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: const Text('Order Kaisa Laga?'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Stars select karein:'),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: List.generate(5, (i) {
+                  final val = i + 1;
+                  return IconButton(
+                    icon: Icon(
+                      val <= stars ? Icons.star : Icons.star_border,
+                      color: const Color(0xFFD48C2A),
+                      size: 34,
+                    ),
+                    onPressed: () => setD(() => stars = val),
+                  );
+                }),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: revCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Apna Review likhein (Optional)',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5D3A1A),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                await _db.collection('orders').doc(docId).update({
+                  'rating': stars,
+                  'review': revCtrl.text.trim(),
+                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Rating dene ka shukriya!'),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
+                }
+              },
+              child: const Text('Submit'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
   Widget _buildAdminPage(Map<String, dynamic> cfg, String adminPin) {
     if (!_adminUnlocked) {
       return Center(
@@ -1236,6 +1349,8 @@ bool _isKgCategory(String cat) =>
     final status = const ['Pending', 'Baking', 'On The Way', 'Delivered'].contains(rawStatus)
         ? rawStatus
         : 'Pending';
+    final rating = (o['rating'] as num?)?.toInt() ?? 0;
+    final review = (o['review'] ?? '').toString();
 
     return Card(
       color: Colors.white,
@@ -1282,6 +1397,27 @@ bool _isKgCategory(String cat) =>
                     }
                   },
                 ),
+                if (rating > 0) ...[
+              const Divider(height: 16),
+              Row(
+                children: [
+                  const Text('Customer Rating: ', style: TextStyle(fontWeight: FontWeight.bold)),
+                  ...List.generate(
+                    5,
+                    (s) => Icon(
+                      s < rating ? Icons.star : Icons.star_border,
+                      color: const Color(0xFFD48C2A),
+                      size: 18,
+                    ),
+                  ),
+                ],
+              ),
+              if (review.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('"$review"', style: const TextStyle(color: Color(0xFF5C432D))),
+                ),
+            ],
               ],
             ),
           ],
