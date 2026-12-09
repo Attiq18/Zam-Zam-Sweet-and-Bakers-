@@ -425,10 +425,19 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
               Row(
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(color: const Color(0xFFFFF8EE), borderRadius: BorderRadius.circular(14)),
-                    child: const Icon(Icons.bakery_dining, color: Color(0xFF5D3A1A), size: 30),
-                  ),
+                 padding: const EdgeInsets.all(2),
+                 decoration: BoxDecoration(color: const Color(0xFFFFF8EE), borderRadius: BorderRadius.circular(14)),
+                 child: ClipRRect(
+                   borderRadius: BorderRadius.circular(12),
+                   child: Image.asset(
+                     'assets/logo.jpg',
+                     height: 48,
+                     width: 48,
+                     fit: BoxFit.cover,
+                     errorBuilder: (_, __, ___) => const Icon(Icons.bakery_dining, color: Color(0xFF5D3A1A), size: 30),
+                   ),
+                 ),
+               ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
