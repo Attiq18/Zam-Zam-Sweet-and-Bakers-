@@ -117,7 +117,20 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   final _trackPhoneCtrl = TextEditingController();
 
   final List<String> _categories = [
-    'All', 'Cakes', 'Pastries', 'Bread', 'Biscuits', 'Snacks', 'Cold Drinks'
+    'All',
+    'Cakes',
+    'Pastries',
+    'Bread',
+    'Biscuits',
+    'Snacks',
+    'Cold Drinks',
+    'Sajji',
+    'Chawal',
+    'Tikka Boti',
+    'Fish',
+    'Beef',
+    'Roti',
+    'Raita',
   ];
 
   static const List<Map<String, dynamic>> _defaultProducts = [
@@ -243,19 +256,22 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   int get _cartCount => _cart.fold(0, (s, e) => s + e.quantity);
   double get _cartSubtotal => _cart.fold(0, (s, e) => s + e.totalPrice);
 
-  void _addToCart(BakeryProduct p, String weight, double price) {
+bool _isKgCategory(String cat) =>
+      cat == 'Sajji' || cat == 'Fish' || cat == 'Tikka Boti' || cat == 'Beef';
+
+  void _addToCart(BakeryProduct p, String weight, double price, [int qty = 1]) {
     setState(() {
       final i = _cart.indexWhere((e) => e.product.id == p.id && e.selectedWeight == weight);
       if (i >= 0) {
-        _cart[i].quantity++;
+        _cart[i].quantity += qty;
       } else {
-        _cart.add(CartItem(product: p, selectedWeight: weight, unitPrice: price));
+        _cart.add(CartItem(product: p, selectedWeight: weight, unitPrice: price, quantity: qty));
       }
     });
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${p.name} ($weight) cart mein add ho gaya!'),
+        content: Text('${qty}x ${p.name} ($weight) cart mein add ho gaya!'),
         backgroundColor: const Color(0xFF5D3A1A),
         duration: const Duration(seconds: 2),
       ),
@@ -263,8 +279,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   void _showProductDetail(BakeryProduct p) {
-    String selWeight = p.weight;
+    final isPound = p.supportsPounds || p.category == 'Cakes';
+    final isKg = _isKgCategory(p.category);
+    String selWeight = isPound ? '1 Pound' : (isKg ? '1 Kg' : p.weight);
     double selPrice = p.price;
+    int qty = 1;
 
     showModalBottomSheet(
       context: context,
@@ -280,7 +299,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
-                child: _ProductImage(imageUrl: p.imageUrl, height: 190, width: double.infinity),
+                child: _ProductImage(imageUrl: p.imageUrl, height: 180, width: double.infinity),
               ),
               const SizedBox(height: 14),
               Row(
@@ -290,16 +309,16 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     child: Text(p.name,
                         style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
                   ),
-                  Text('Rs. ${selPrice.toInt()}',
+                  Text('Rs. ${(selPrice * qty).toInt()}',
                       style: const TextStyle(fontSize: 21, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
                 ],
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 4),
               Text('Category: ${p.category}',
                   style: const TextStyle(fontSize: 15, color: Color(0xFF8C6239), fontWeight: FontWeight.w600)),
-              const SizedBox(height: 12),
-              if (p.supportsPounds) ...[
-                const Text('Weight Select Karein:',
+              const SizedBox(height: 10),
+              if (isPound) ...[
+                const Text('Weight Select Karein (Pounds):',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
                 const SizedBox(height: 8),
                 Row(
@@ -322,17 +341,69 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     );
                   }).toList(),
                 ),
-                const SizedBox(height: 12),
-              ] else ...[
-                Text('Weight / Pack: ${p.weight}',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 10),
+              ] else if (isKg) ...[
+                const Text('Weight Select Karein (Kg):',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    {'label': '0.5 Kg', 'mult': 0.5},
+                    {'label': '1 Kg', 'mult': 1.0},
+                    {'label': '2 Kg', 'mult': 2.0},
+                  ].map((opt) {
+                    final label = opt['label'] as String;
+                    final mult = opt['mult'] as double;
+                    final active = selWeight == label;
+                    return ChoiceChip(
+                      label: Text(label, style: const TextStyle(fontSize: 15)),
+                      selected: active,
+                      selectedColor: const Color(0xFF5D3A1A),
+                      labelStyle: TextStyle(
+                          color: active ? Colors.white : const Color(0xFF3E2510),
+                          fontWeight: FontWeight.bold),
+                      onSelected: (_) => setModal(() {
+                        selWeight = label;
+                        selPrice = p.price * mult;
+                      }),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+              ] else ...[
+                Text('Pack / Size: ${p.weight}',
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 8),
               ],
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Quantity / Amount:',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
+                  Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: Color(0xFF5D3A1A), size: 28),
+                        onPressed: () {
+                          if (qty > 1) setModal(() => qty--);
+                        },
+                      ),
+                      Text('$qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                      IconButton(
+                        icon: const Icon(Icons.add_circle_outline, color: Color(0xFF5D3A1A), size: 28),
+                        onPressed: () => setModal(() => qty++),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
               const Text('Ingredients (Ajza):',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
               const SizedBox(height: 4),
               Text(p.ingredients, style: const TextStyle(fontSize: 15, color: Color(0xFF5C432D))),
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               SizedBox(
                 width: double.infinity,
                 height: 50,
@@ -343,11 +414,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
                   icon: const Icon(Icons.add_shopping_cart),
-                  label: Text('Add to Cart - Rs. ${selPrice.toInt()}',
+                  label: Text('Add to Cart - Rs. ${(selPrice * qty).toInt()}',
                       style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                   onPressed: () {
                     Navigator.pop(ctx);
-                    _addToCart(p, selWeight, selPrice);
+                    _addToCart(p, selWeight, selPrice, qty);
                   },
                 ),
               ),
@@ -599,7 +670,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                     decoration: BoxDecoration(color: const Color(0xFFF5E6D3), borderRadius: BorderRadius.circular(8)),
-                    child: Text(p.supportsPounds ? '1 Pound / 2 Pound' : p.weight,
+                    child: Text(
+                    (p.supportsPounds || p.category == 'Cakes')
+                    ? '1 Pound / 2 Pound'
+                    : (_isKgCategory(p.category) ? '0.5 Kg / 1 Kg / 2 Kg' : p.weight),
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF5D3A1A))),
                   ),
                   const SizedBox(height: 8),
@@ -614,7 +688,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                         ),
-                        onPressed: () => p.supportsPounds ? _showProductDetail(p) : _addToCart(p, p.weight, p.price),
+                        onPressed: () => (p.supportsPounds || p.category == 'Cakes' || _isKgCategory(p.category))
+                        ? _showProductDetail(p)
+                        : _addToCart(p, p.weight, p.price),
                         child: const Text('Add', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
                       ),
                     ],
@@ -1343,8 +1419,27 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                   value: cat,
                   items: _categories.where((c) => c != 'All').map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
                   onChanged: (v) {
-                    if (v != null) setD(() => cat = v);
-                  },
+                 if (v != null) {
+                   setD(() {
+                     cat = v;
+                     if (v == 'Cakes') {
+                       weightCtrl.text = '1 Pound';
+                     } else if (_isKgCategory(v)) {
+                       weightCtrl.text = '1 Kg';
+                     } else if (v == 'Cold Drinks') {
+                       weightCtrl.text = '1.5 Liter';
+                     } else if (v == 'Chawal') {
+                       weightCtrl.text = '1 Plate';
+                     } else if (v == 'Roti') {
+                       weightCtrl.text = '1 Piece';
+                     } else if (v == 'Raita') {
+                       weightCtrl.text = '1 Bowl';
+                     } else {
+                       weightCtrl.text = '1 Pack';
+                     }
+                   });
+                 }
+               },
                 ),
                 TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price (Rs.)')),
                 TextField(controller: weightCtrl, decoration: const InputDecoration(labelText: 'Weight')),
