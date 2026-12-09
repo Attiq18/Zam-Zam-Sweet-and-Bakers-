@@ -3,6 +3,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
+import 'dart:async';
+import 'dart:io';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
@@ -104,6 +106,9 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   String _paymentMethod = 'Cash on Delivery';
   bool _adminUnlocked = false;
   bool _placingOrder = false;
+  bool _hasInternet = false;
+  bool _checkingNet = true;
+  Timer? _netTimer;
   String _trackPhoneFilter = '';
 
   final List<CartItem> _cart = [];
@@ -205,9 +210,29 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   @override
   void initState() {
     super.initState();
+    try {
+      _db.settings = const Settings(persistenceEnabled: false);
+    } catch (_) {}
+    _verifyInternet();
+    _netTimer = Timer.periodic(const Duration(seconds: 5), (_) => _verifyInternet());
     _initFirestoreData();
   }
-
+Future<void> _verifyInternet() async {
+    bool ok = false;
+    try {
+      final res = await InternetAddress.lookup('firestore.googleapis.com')
+          .timeout(const Duration(seconds: 4));
+      ok = res.isNotEmpty && res[0].rawAddress.isNotEmpty;
+    } catch (_) {
+      ok = false;
+    }
+    if (mounted && (ok != _hasInternet || _checkingNet)) {
+      setState(() {
+        _hasInternet = ok;
+        _checkingNet = false;
+      });
+    }
+}
   Future<void> _initFirestoreData() async {
     try {
       final cfgRef = _db.collection('config').doc('settings');
@@ -250,6 +275,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     _addressCtrl.dispose();
     _pinCtrl.dispose();
     _trackPhoneCtrl.dispose();
+    _netTimer?.cancel();
     super.dispose();
   }
 
@@ -431,6 +457,52 @@ bool _isKgCategory(String cat) =>
 
   @override
   Widget build(BuildContext context) {
+    if (_checkingNet) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (!_hasInternet) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.wifi_off, size: 72, color: Color(0xFF5D3A1A)),
+                const SizedBox(height: 16),
+                const Text(
+                  'Internet Connection Nahi Hai!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: Color(0xFF3E2510)),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Yeh app sirf online chalti hai. Baraye meherbani apna Mobile Data ya WiFi on karein.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 16, color: Color(0xFF7A5B40)),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF5D3A1A),
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  ),
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Dobara Check Karein', style: TextStyle(fontSize: 16)),
+                  onPressed: () {
+                    setState(() => _checkingNet = true);
+                    _verifyInternet();
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _db.collection('config').doc('settings').snapshots(),
       builder: (context, cfgSnap) {
