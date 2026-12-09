@@ -28,8 +28,12 @@ jobs:
           ICON_FILE=""
           if [ -f icon.png ]; then
             cp icon.png /tmp/app/icon.png
+            mkdir -p /tmp/app/assets
+            cp icon.png /tmp/app/assets/logo.jpg
             ICON_FILE="icon.png"
           elif [ -f 1796804831957.jpg ]; then
+            mkdir -p /tmp/app/assets
+            cp 1796804831957.jpg /tmp/app/assets/logo.jpg
             if command -v convert >/dev/null 2>&1; then
               convert 1796804831957.jpg /tmp/app/icon.png
               ICON_FILE="icon.png"
@@ -47,6 +51,9 @@ jobs:
             printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle
           fi
           flutter pub add firebase_core cloud_firestore
+          if [ -f assets/logo.jpg ]; then
+            sed -i 's|uses-material-design: true|uses-material-design: true\n  assets:\n    - assets/logo.jpg|' pubspec.yaml
+          fi
           if [ -n "$ICON_FILE" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             printf '\nflutter_launcher_icons:\n  android: true\n  ios: true\n  image_path: "%s"\n  adaptive_icon_background: "#5D3A1A"\n  adaptive_icon_foreground: "%s"\n' "$ICON_FILE" "$ICON_FILE" >> pubspec.yaml
