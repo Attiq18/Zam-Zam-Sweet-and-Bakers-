@@ -912,7 +912,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                               );
                             }),
                           ),
-                                                    ),
                           const Divider(height: 20),
                           Text('Total Bill: Rs. ${total.toInt()}',
                               style: const TextStyle(
