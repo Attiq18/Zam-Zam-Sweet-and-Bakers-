@@ -50,7 +50,7 @@ jobs:
           elif [ -f android/app/build.gradle ]; then
             printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle
           fi
-          flutter pub add firebase_core cloud_firestore
+          flutter pub add firebase_core cloud_firestore image_picker
           if [ -f assets/logo.jpg ]; then
             sed -i 's|uses-material-design: true|uses-material-design: true\n  assets:\n    - assets/logo.jpg|' pubspec.yaml
           fi
