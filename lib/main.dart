@@ -1,6 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
-void main() => runApp(const ZamZamBakersApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp(
+    options: const FirebaseOptions(
+      apiKey: 'AIzaSyALxvR8gmloK3rHRvXO7SjK5p_wtCIvIPY',
+      appId: '1:356377075725:android:08ac67a69b4f4732e6b544',
+      messagingSenderId: '356377075725',
+      projectId: 'zam-zam-sweet-and-bakers-e979f',
+      storageBucket: 'zam-zam-sweet-and-bakers-e979f.firebasestorage.app',
+    ),
+  );
+  runApp(const ZamZamBakersApp());
+}
 
 class ZamZamBakersApp extends StatelessWidget {
   const ZamZamBakersApp({super.key});
@@ -27,7 +41,7 @@ class ZamZamBakersApp extends StatelessWidget {
 
 class BakeryProduct {
   final String id, name, category, weight, ingredients, imageUrl;
-  double price;
+  final double price;
   final bool supportsPounds;
 
   BakeryProduct({
@@ -40,6 +54,20 @@ class BakeryProduct {
     required this.imageUrl,
     this.supportsPounds = false,
   });
+
+  factory BakeryProduct.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final d = doc.data() ?? {};
+    return BakeryProduct(
+      id: doc.id,
+      name: (d['name'] ?? '').toString(),
+      category: (d['category'] ?? 'Cakes').toString(),
+      price: (d['price'] as num?)?.toDouble() ?? 0.0,
+      weight: (d['weight'] ?? '1 Pack').toString(),
+      ingredients: (d['ingredients'] ?? '').toString(),
+      imageUrl: (d['imageUrl'] ?? '').toString(),
+      supportsPounds: d['supportsPounds'] == true,
+    );
+  }
 }
 
 class CartItem {
@@ -58,25 +86,6 @@ class CartItem {
   double get totalPrice => unitPrice * quantity;
 }
 
-class BakeryOrder {
-  final String orderId, customerName, customerPhone, address, orderType, paymentMethod;
-  final List<CartItem> items;
-  final double totalAmount;
-  String status;
-
-  BakeryOrder({
-    required this.orderId,
-    required this.customerName,
-    required this.customerPhone,
-    required this.address,
-    required this.orderType,
-    required this.paymentMethod,
-    required this.items,
-    required this.totalAmount,
-    this.status = 'Pending',
-  });
-}
-
 class MainHomeScreen extends StatefulWidget {
   const MainHomeScreen({super.key});
 
@@ -85,92 +94,135 @@ class MainHomeScreen extends StatefulWidget {
 }
 
 class _MainHomeScreenState extends State<MainHomeScreen> {
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
   int _tabIndex = 0;
   String _selectedCat = 'All';
   String _searchQuery = '';
   String _orderType = 'Delivery';
   String _paymentMethod = 'Cash on Delivery';
+  String _adminPin = '1234';
+  bool _adminUnlocked = false;
+  bool _placingOrder = false;
+  String _trackPhoneFilter = '';
+
+  final List<CartItem> _cart = [];
+  final List<String> _myOrderIds = [];
 
   final _searchCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
   final _addressCtrl = TextEditingController();
+  final _pinCtrl = TextEditingController();
+  final _trackPhoneCtrl = TextEditingController();
 
   final List<String> _categories = [
     'All', 'Cakes', 'Pastries', 'Bread', 'Biscuits', 'Snacks', 'Cold Drinks'
   ];
 
-  final List<BakeryProduct> _products = [
-    BakeryProduct(
-      id: '1', name: 'Chocolate Fudge Cake', category: 'Cakes', price: 1600,
-      weight: '1 Pound', supportsPounds: true,
-      ingredients: 'Belgian Cocoa, Fresh Cream, Eggs, Butter, Flour, Sugar',
-      imageUrl: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600',
-    ),
-    BakeryProduct(
-      id: '2', name: 'Pineapple Cream Cake', category: 'Cakes', price: 1450,
-      weight: '1 Pound', supportsPounds: true,
-      ingredients: 'Fresh Pineapple, Whipped Cream, Vanilla Sponge, Sugar Syrup',
-      imageUrl: 'https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600',
-    ),
-    BakeryProduct(
-      id: '3', name: 'Red Velvet Cake', category: 'Cakes', price: 1850,
-      weight: '1 Pound', supportsPounds: true,
-      ingredients: 'Cocoa, Cream Cheese Frosting, Buttermilk, Vanilla Extract',
-      imageUrl: 'https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600',
-    ),
-    BakeryProduct(
-      id: '4', name: 'Chocolate Truffle Pastry', category: 'Pastries', price: 220,
-      weight: '1 Piece',
-      ingredients: 'Dark Chocolate Ganache, Sponge Cake, Fresh Cream',
-      imageUrl: 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=600',
-    ),
-    BakeryProduct(
-      id: '5', name: 'Strawberry Cream Pastry', category: 'Pastries', price: 200,
-      weight: '1 Piece',
-      ingredients: 'Fresh Strawberry Glaze, Soft Sponge, Dairy Cream',
-      imageUrl: 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=600',
-    ),
-    BakeryProduct(
-      id: '6', name: 'Fresh Milky Bread', category: 'Bread', price: 180,
-      weight: 'Large Loaf',
-      ingredients: 'Refined Flour, Fresh Milk, Butter, Yeast, Sugar, Salt',
-      imageUrl: 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600',
-    ),
-    BakeryProduct(
-      id: '7', name: 'Almond Butter Biscuits', category: 'Biscuits', price: 550,
-      weight: '500g Box',
-      ingredients: 'Desi Ghee / Butter, Roasted Almonds, Flour, Sugar',
-      imageUrl: 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=600',
-    ),
-    BakeryProduct(
-      id: '8', name: 'Zeera Salted Biscuits', category: 'Biscuits', price: 420,
-      weight: '500g Box',
-      ingredients: 'Roasted Cumin Seeds (Zeera), Butter, Flour, Sea Salt',
-      imageUrl: 'https://images.unsplash.com/photo-1499636136210-6f4ee915583e?w=600',
-    ),
-    BakeryProduct(
-      id: '9', name: 'Chicken Patties', category: 'Snacks', price: 160,
-      weight: '2 Pieces',
-      ingredients: 'Puff Pastry, Shredded Chicken, Black Pepper, Cream Sauce',
-      imageUrl: 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=600',
-    ),
-    BakeryProduct(
-      id: '10', name: 'Crispy Chicken Samosa', category: 'Snacks', price: 180,
-      weight: '3 Pieces',
-      ingredients: 'Minced Chicken, Spices, Coriander, Crispy Pastry Sheet',
-      imageUrl: 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=600',
-    ),
-    BakeryProduct(
-      id: '11', name: 'Chilled Cola Drink', category: 'Cold Drinks', price: 220,
-      weight: '1.5 Liter',
-      ingredients: 'Carbonated Water, Caramel Color, Chilled Bottle',
-      imageUrl: 'https://images.unsplash.com/photo-1581006852262-e4307cf6283a?w=600',
-    ),
+  static const List<Map<String, dynamic>> _defaultProducts = [
+    {
+      'id': '1', 'name': 'Chocolate Fudge Cake', 'category': 'Cakes', 'price': 1600,
+      'weight': '1 Pound', 'supportsPounds': true,
+      'ingredients': 'Belgian Cocoa, Fresh Cream, Eggs, Butter, Flour, Sugar',
+      'imageUrl': 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600',
+    },
+    {
+      'id': '2', 'name': 'Pineapple Cream Cake', 'category': 'Cakes', 'price': 1450,
+      'weight': '1 Pound', 'supportsPounds': true,
+      'ingredients': 'Fresh Pineapple, Whipped Cream, Vanilla Sponge, Sugar Syrup',
+      'imageUrl': 'https://images.unsplash.com/photo-1464349095431-e9a21285b5f3?w=600',
+    },
+    {
+      'id': '3', 'name': 'Red Velvet Cake', 'category': 'Cakes', 'price': 1850,
+      'weight': '1 Pound', 'supportsPounds': true,
+      'ingredients': 'Cocoa, Cream Cheese Frosting, Buttermilk, Vanilla Extract',
+      'imageUrl': 'https://images.unsplash.com/photo-1586788680434-30d324b2d46f?w=600',
+    },
+    {
+      'id': '4', 'name': 'Chocolate Truffle Pastry', 'category': 'Pastries', 'price': 220,
+      'weight': '1 Piece', 'supportsPounds': false,
+      'ingredients': 'Dark Chocolate Ganache, Sponge Cake, Fresh Cream',
+      'imageUrl': 'https://images.unsplash.com/photo-1551024601-bec78aea704b?w=600',
+    },
+    {
+      'id': '5', 'name': 'Strawberry Cream Pastry', 'category': 'Pastries', 'price': 200,
+      'weight': '1 Piece', 'supportsPounds': false,
+      'ingredients': 'Fresh Strawberry Glaze, Soft Sponge, Dairy Cream',
+      'imageUrl': 'https://images.unsplash.com/photo-1488477181946-6428a0291777?w=600',
+    },
+    {
+      'id': '6', 'name': 'Fresh Milky Bread', 'category': 'Bread', 'price': 180,
+      'weight': 'Large Loaf', 'supportsPounds': false,
+      'ingredients': 'Refined Flour, Fresh Milk, Butter, Yeast, Sugar, Salt',
+      'imageUrl': 'https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600',
+    },
+    {
+      'id': '7', 'name': 'Almond Butter Biscuits', 'category': 'Biscuits', 'price': 550,
+      'weight': '500g Box', 'supportsPounds': false,
+      'ingredients': 'Desi Ghee / Butter, Roasted Almonds, Flour, Sugar',
+      'imageUrl': 'https://images.unsplash.com/photo-1558961363-fa8fdf82db35?w=600',
+    },
+    {
+      'id': '8', 'name': 'Zeera Salted Biscuits', 'category': 'Biscuits', 'price': 420,
+      'weight': '500g Box', 'supportsPounds': false,
+      'ingredients': 'Roasted Cumin Seeds (Zeera), Butter, Flour, Sea Salt',
+      'imageUrl': 'https://images.unsplash.com/photo-1499636136210-6f4ee915583e?w=600',
+    },
+    {
+      'id': '9', 'name': 'Chicken Patties', 'category': 'Snacks', 'price': 160,
+      'weight': '2 Pieces', 'supportsPounds': false,
+      'ingredients': 'Puff Pastry, Shredded Chicken, Black Pepper, Cream Sauce',
+      'imageUrl': 'https://images.unsplash.com/photo-1626082927389-6cd097cdc6ec?w=600',
+    },
+    {
+      'id': '10', 'name': 'Crispy Chicken Samosa', 'category': 'Snacks', 'price': 180,
+      'weight': '3 Pieces', 'supportsPounds': false,
+      'ingredients': 'Minced Chicken, Spices, Coriander, Crispy Pastry Sheet',
+      'imageUrl': 'https://images.unsplash.com/photo-1601050690597-df0568f70950?w=600',
+    },
+    {
+      'id': '11', 'name': 'Chilled Cola Drink', 'category': 'Cold Drinks', 'price': 220,
+      'weight': '1.5 Liter', 'supportsPounds': false,
+      'ingredients': 'Carbonated Water, Caramel Color, Chilled Bottle',
+      'imageUrl': 'https://images.unsplash.com/photo-1581006852262-e4307cf6283a?w=600',
+    },
   ];
 
-  final List<CartItem> _cart = [];
-  final List<BakeryOrder> _orders = [];
+  @override
+  void initState() {
+    super.initState();
+    _initFirestoreData();
+  }
+
+  Future<void> _initFirestoreData() async {
+    try {
+      final cfgRef = _db.collection('config').doc('settings');
+      final cfg = await cfgRef.get();
+      if (!cfg.exists) {
+        await cfgRef.set({'seeded': true, 'adminPin': '1234'});
+        final now = DateTime.now().millisecondsSinceEpoch;
+        for (int i = 0; i < _defaultProducts.length; i++) {
+          final p = _defaultProducts[i];
+          await _db.collection('products').doc(p['id'] as String).set({
+            'name': p['name'],
+            'category': p['category'],
+            'price': p['price'],
+            'weight': p['weight'],
+            'ingredients': p['ingredients'],
+            'imageUrl': p['imageUrl'],
+            'supportsPounds': p['supportsPounds'],
+            'createdAt': now - (i * 1000),
+          });
+        }
+      } else {
+        final pin = cfg.data()?['adminPin']?.toString();
+        if (pin != null && pin.isNotEmpty && mounted) {
+          setState(() => _adminPin = pin);
+        }
+      }
+    } catch (_) {}
+  }
 
   @override
   void dispose() {
@@ -178,6 +230,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     _nameCtrl.dispose();
     _phoneCtrl.dispose();
     _addressCtrl.dispose();
+    _pinCtrl.dispose();
+    _trackPhoneCtrl.dispose();
     super.dispose();
   }
 
@@ -315,10 +369,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             icon: Badge(isLabelVisible: _cartCount > 0, label: Text('$_cartCount'), child: const Icon(Icons.shopping_cart)),
             label: 'Cart',
           ),
-          NavigationDestination(
-            icon: Badge(isLabelVisible: _orders.isNotEmpty, label: Text('${_orders.length}'), child: const Icon(Icons.local_shipping)),
-            label: 'Track',
-          ),
+          const NavigationDestination(icon: Icon(Icons.local_shipping), label: 'Track'),
           const NavigationDestination(icon: Icon(Icons.admin_panel_settings), label: 'Admin'),
         ],
       ),
@@ -326,14 +377,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   }
 
   Widget _buildHomePage() {
-    final list = _products.where((p) {
-      final catOk = _selectedCat == 'All' || p.category == _selectedCat;
-      final qOk = _searchQuery.isEmpty ||
-          p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          p.category.toLowerCase().contains(_searchQuery.toLowerCase());
-      return catOk && qOk;
-    }).toList();
-
     return Column(
       children: [
         Container(
@@ -389,72 +432,93 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           ),
         ),
         Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _db.collection('products').orderBy('createdAt', descending: true).snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Center(child: Text('Internet check karein aur dobara koshish karein.'));
+              }
+              if (!snapshot.hasData) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final allProducts = snapshot.data!.docs.map((d) => BakeryProduct.fromDoc(d)).toList();
+              final list = allProducts.where((p) {
+                final catOk = _selectedCat == 'All' || p.category == _selectedCat;
+                final qOk = _searchQuery.isEmpty ||
+                    p.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+                    p.category.toLowerCase().contains(_searchQuery.toLowerCase());
+                return catOk && qOk;
+              }).toList();
+
+              return ListView(
                 padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(colors: [Color(0xFF8C5220), Color(0xFFD48C2A)]),
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: const Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('AAJ KI SPECIAL OFFER',
-                              style: TextStyle(color: Color(0xFFFFF3E0), fontSize: 12, fontWeight: FontWeight.bold)),
-                          SizedBox(height: 6),
-                          Text('Fresh Chocolate Fudge Cake par 20% OFF!',
-                              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-                          SizedBox(height: 4),
-                          Text('Taza aur garam bakery items abhi order karein',
-                              style: TextStyle(color: Color(0xFFFFF3E0), fontSize: 13)),
-                        ],
-                      ),
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(colors: [Color(0xFF8C5220), Color(0xFFD48C2A)]),
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                    Icon(Icons.cake, color: Colors.white, size: 50),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              const Text('Categories',
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 44,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: _categories.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final cat = _categories[i];
-                    final sel = _selectedCat == cat;
-                    return ChoiceChip(
-                      label: Text(cat,
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: sel ? Colors.white : const Color(0xFF5D3A1A))),
-                      selected: sel,
-                      selectedColor: const Color(0xFF5D3A1A),
-                      backgroundColor: Colors.white,
-                      onSelected: (_) => setState(() => _selectedCat = cat),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text('Menu (${list.length} Items)',
-                  style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
-              const SizedBox(height: 10),
-              if (list.isEmpty)
-                const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('Koi item nahi mila.')))
-              else
-                ...list.map(_buildProductCard),
-            ],
+                    child: const Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text('AAJ KI SPECIAL OFFER',
+                                  style: TextStyle(color: Color(0xFFFFF3E0), fontSize: 12, fontWeight: FontWeight.bold)),
+                              SizedBox(height: 6),
+                              Text('Fresh Chocolate Fudge Cake par 20% OFF!',
+                                  style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+                              SizedBox(height: 4),
+                              Text('Taza aur garam bakery items abhi order karein',
+                                  style: TextStyle(color: Color(0xFFFFF3E0), fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.cake, color: Colors.white, size: 50),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Text('Categories',
+                      style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _categories.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                                            separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (_, i) {
+                        final cat = _categories[i];
+                        final sel = _selectedCat == cat;
+                        return ChoiceChip(
+                          label: Text(cat,
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.bold,
+                                  color: sel ? Colors.white : const Color(0xFF5D3A1A))),
+                          selected: sel,
+                          selectedColor: const Color(0xFF5D3A1A),
+                          backgroundColor: Colors.white,
+                          onSelected: (_) => setState(() => _selectedCat = cat),
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('Menu (${list.length} Items)',
+                      style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
+                  const SizedBox(height: 10),
+                  if (list.isEmpty)
+                    const Center(child: Padding(padding: EdgeInsets.all(30), child: Text('Koi item nahi mila.')))
+                  else
+                    ...list.map(_buildProductCard),
+                ],
+              );
+            },
           ),
         ),
       ],
@@ -497,7 +561,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Rs. ${p.price.toInt()}',
-                                            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF5D3A1A),
@@ -518,7 +582,6 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  // ==================== 2. CART PAGE ====================
   Widget _buildCartPage() {
     final double fee = (_orderType == 'Delivery' && _cart.isNotEmpty) ? 150 : 0;
     final double total = _cartSubtotal + fee;
@@ -682,37 +745,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                         ),
-                        onPressed: () {
-                          if (_nameCtrl.text.trim().isEmpty ||
-                              _phoneCtrl.text.trim().isEmpty ||
-                              (_orderType == 'Delivery' && _addressCtrl.text.trim().isEmpty)) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text('Naam, Phone aur Address zaroor likhein!'),
-                                  backgroundColor: Colors.red),
-                            );
-                            return;
-                          }
-                          setState(() {
-                            _orders.insert(
-                              0,
-                              BakeryOrder(
-                                orderId: 'ZZB-${101 + _orders.length}',
-                                customerName: _nameCtrl.text.trim(),
-                                customerPhone: _phoneCtrl.text.trim(),
-                                address: _orderType == 'Takeaway' ? 'Takeaway' : _addressCtrl.text.trim(),
-                                orderType: _orderType,
-                                paymentMethod: _paymentMethod,
-                                items: List.from(_cart),
-                                totalAmount: total,
-                              ),
-                            );
-                            _cart.clear();
-                            _tabIndex = 2;
-                          });
-                        },
-                        child: const Text('Order Confirm Karein',
-                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                        onPressed: _placingOrder ? null : () => _submitOrder(total),
+                        child: _placingOrder
+                            ? const CircularProgressIndicator(color: Colors.white)
+                            : const Text('Order Confirm Karein',
+                                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
                       ),
                     ),
                   ],
@@ -722,7 +759,62 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  // ==================== 3. TRACKING PAGE ====================
+  Future<void> _submitOrder(double total) async {
+    final name = _nameCtrl.text.trim();
+    final phone = _phoneCtrl.text.trim();
+    final address = _orderType == 'Takeaway' ? 'Bakery se Takeaway' : _addressCtrl.text.trim();
+
+    if (name.isEmpty || phone.isEmpty || (_orderType == 'Delivery' && address.isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Naam, Phone aur Address zaroor likhein!'), backgroundColor: Colors.red),
+      );
+      return;
+    }
+
+    setState(() => _placingOrder = true);
+    try {
+      final orderId = 'ZZB-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}';
+      await _db.collection('orders').add({
+        'orderId': orderId,
+        'customerName': name,
+        'customerPhone': phone,
+        'address': address,
+        'orderType': _orderType,
+        'paymentMethod': _paymentMethod,
+        'totalAmount': total,
+        'status': 'Pending',
+        'createdAt': DateTime.now().millisecondsSinceEpoch,
+        'items': _cart
+            .map((e) => {
+                  'name': e.product.name,
+                  'weight': e.selectedWeight,
+                  'unitPrice': e.unitPrice,
+                  'quantity': e.quantity,
+                })
+            .toList(),
+      });
+
+      if (!mounted) return;
+      setState(() {
+        _myOrderIds.add(orderId);
+        _trackPhoneFilter = phone;
+        _trackPhoneCtrl.text = phone;
+        _cart.clear();
+        _placingOrder = false;
+        _tabIndex = 2;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aapka order bakery ko bhej diya gaya hai!'), backgroundColor: Colors.green),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _placingOrder = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+      );
+    }
+  }
+
   Widget _buildTrackingPage() {
     const stages = ['Pending', 'Baking', 'On The Way', 'Delivered'];
     return Column(
@@ -734,92 +826,205 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           child: const Text('Order Tracking',
               style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
         ),
+        Padding(
+          padding: const EdgeInsets.all(14),
+          child: TextField(
+            controller: _trackPhoneCtrl,
+            keyboardType: TextInputType.phone,
+            onChanged: (v) => setState(() => _trackPhoneFilter = v.trim()),
+            decoration: InputDecoration(
+              hintText: 'Apna Mobile Number likh kar order track karein',
+              prefixIcon: const Icon(Icons.phone, color: Color(0xFF5D3A1A)),
+              filled: true,
+              fillColor: Colors.white,
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+          ),
+        ),
         Expanded(
-          child: _orders.isEmpty
-              ? const Center(child: Text('Abhi koi order nahi hai', style: TextStyle(fontSize: 18)))
-              : ListView.builder(
-                  padding: const EdgeInsets.all(16),
-                  itemCount: _orders.length,
-                  itemBuilder: (_, i) {
-                    final o = _orders[i];
-                    final step = stages.indexOf(o.status);
-                    return Card(
-                      color: Colors.white,
-                      margin: const EdgeInsets.only(bottom: 14),
-                      child: Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('Order #${o.orderId}',
-                                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                                Text(o.status,
-                                    style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Text('${o.customerName} (${o.customerPhone})'),
-                            Text('${o.orderType} • ${o.paymentMethod}'),
-                            Text('Address: ${o.address}'),
-                            const Divider(height: 20),
-                            Row(
-                              children: List.generate(stages.length, (idx) {
-                                final done = idx <= step;
-                                return Expanded(
-                                  child: Column(
-                                    children: [
-                                      Icon(done ? Icons.check_circle : Icons.radio_button_unchecked,
-                                          color: done ? const Color(0xFF5D3A1A) : Colors.grey),
-                                      const SizedBox(height: 4),
-                                      Text(stages[idx],
-                                          textAlign: TextAlign.center,
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: done ? FontWeight.bold : FontWeight.normal)),
-                                    ],
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _db.collection('orders').orderBy('createdAt', descending: true).limit(50).snapshots(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final docs = snapshot.data!.docs.where((d) {
+                final data = d.data();
+                final oid = (data['orderId'] ?? '').toString();
+                final phone = (data['customerPhone'] ?? '').toString();
+                return _myOrderIds.contains(oid) ||
+                    (_trackPhoneFilter.isNotEmpty && phone.contains(_trackPhoneFilter));
+              }).toList();
+
+              if (docs.isEmpty) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('Koi order nahi mila. Order karne ke baad ya Mobile Number likh kar status dekhein.',
+                        textAlign: TextAlign.center, style: TextStyle(fontSize: 16)),
+                  ),
+                );
+              }
+
+              return ListView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                itemCount: docs.length,
+                itemBuilder: (_, i) {
+                  final o = docs[i].data();
+                  final status = (o['status'] ?? 'Pending').toString();
+                  final step = stages.indexOf(status);
+                  final total = (o['totalAmount'] as num?)?.toDouble() ?? 0.0;
+                  return Card(
+                    color: Colors.white,
+                    margin: const EdgeInsets.only(bottom: 14),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text('Order #${o['orderId'] ?? ''}',
+                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                              Text(status,
+                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Text('${o['customerName']} (${o['customerPhone']})'),
+                          Text('${o['orderType']} • ${o['paymentMethod']}'),
+                          Text('Address: ${o['address']}'),
+                          const Divider(height: 20),
+                          Row(
+                            children: List.generate(stages.length, (idx) {
+                              final done = idx <= step;
+                              return Expanded(
+                                child: Column(
+                                  children: [
+                                    Icon(done ? Icons.check_circle : Icons.radio_button_unchecked,
+                                        color: done ? const Color(0xFF5D3A1A) : Colors.grey),
+                                    const SizedBox(height: 4),
+                                    Text(stages[idx],
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: done ? FontWeight.bold : FontWeight.normal)),
+                                  ],
+                                ),
+                                                           ],
                                   ),
                                 );
                               }),
                             ),
                             const Divider(height: 20),
-                            Text('Total Bill: Rs. ${o.totalAmount.toInt()}',
+                            Text('Total Bill: Rs. ${total.toInt()}',
                                 style: const TextStyle(
                                     fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
                           ],
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                  );
+                },
+              );
+            },
+          ),
         ),
       ],
     );
   }
 
-  // ==================== 4. ADMIN PAGE ====================
   Widget _buildAdminPage() {
+    if (!_adminUnlocked) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Card(
+            color: Colors.white,
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock, size: 52, color: Color(0xFF5D3A1A)),
+                  const SizedBox(height: 12),
+                  const Text('Admin Panel Locked',
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  const Text('Owner PIN darj karein (Default: 1234)',
+                      style: TextStyle(color: Color(0xFF7A5B40))),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: _pinCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Secret PIN',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF5D3A1A), foregroundColor: Colors.white),
+                      onPressed: () {
+                        if (_pinCtrl.text.trim() == _adminPin) {
+                          _pinCtrl.clear();
+                          setState(() => _adminUnlocked = true);
+                        } else {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Galat PIN!'), backgroundColor: Colors.red),
+                          );
+                        }
+                      },
+                      child: const Text('Unlock Admin Panel', style: TextStyle(fontSize: 16)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return DefaultTabController(
       length: 2,
       child: Column(
         children: [
           Container(
             color: const Color(0xFF5D3A1A),
-            child: const Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
               children: [
                 Padding(
-                  padding: EdgeInsets.fromLTRB(18, 16, 18, 8),
-                  child: Text('Admin Panel',
-                      style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
+                  padding: const EdgeInsets.fromLTRB(18, 14, 10, 6),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text('Admin Panel (Live)',
+                          style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
+                      Row(
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.vpn_key, color: Colors.white),
+                            onPressed: _showChangePinDialog,
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.lock, color: Colors.white),
+                            onPressed: () => setState(() => _adminUnlocked = false),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
-                TabBar(
+                const TabBar(
                   labelColor: Colors.white,
                   unselectedLabelColor: Color(0xFFD7C2AD),
                   indicatorColor: Color(0xFFD48C2A),
-                  tabs: [Tab(text: 'Products & Price'), Tab(text: 'Manage Orders')],
+                  tabs: [Tab(text: 'Products & Price'), Tab(text: 'Live Orders')],
                 ),
               ],
             ),
@@ -845,38 +1050,62 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                       ),
                     ),
                     Expanded(
-                      child: ListView.builder(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        itemCount: _products.length,
-                        itemBuilder: (_, i) {
-                          final p = _products[i];
-                          return Card(
-                            color: Colors.white,
-                            child: ListTile(
-                              leading: ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: _ProductImage(imageUrl: p.imageUrl, height: 48, width: 48),
-                              ),
-                              title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
-                              subtitle: Text('${p.category} • Rs. ${p.price.toInt()}'),
-                              trailing: IconButton(
-                                icon: const Icon(Icons.edit, color: Color(0xFF5D3A1A)),
-                                onPressed: () => _showEditPriceDialog(p),
-                              ),
-                            ),
+                      child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                        stream: _db.collection('products').orderBy('createdAt', descending: true).snapshots(),
+                        builder: (_, snap) {
+                          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                          final list = snap.data!.docs.map((d) => BakeryProduct.fromDoc(d)).toList();
+                          return ListView.builder(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            itemCount: list.length,
+                            itemBuilder: (_, i) {
+                              final p = list[i];
+                              return Card(
+                                color: Colors.white,
+                                child: ListTile(
+                                  leading: ClipRRect(
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: _ProductImage(imageUrl: p.imageUrl, height: 48, width: 48),
+                                  ),
+                                  title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                  subtitle: Text('${p.category} • Rs. ${p.price.toInt()}'),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      IconButton(
+                                        icon: const Icon(Icons.edit, color: Color(0xFF5D3A1A)),
+                                        onPressed: () => _showEditPriceDialog(p),
+                                      ),
+                                      IconButton(
+                                        icon: const Icon(Icons.delete_outline, color: Colors.red),
+                                        onPressed: () => _db.collection('products').doc(p.id).delete(),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
                           );
                         },
                       ),
                     ),
                   ],
                 ),
-                _orders.isEmpty
-                    ? const Center(child: Text('Abhi koi order nahi aaya.', style: TextStyle(fontSize: 17)))
-                    : ListView.builder(
-                        padding: const EdgeInsets.all(14),
-                        itemCount: _orders.length,
-                        itemBuilder: (_, i) => _buildAdminOrderCard(_orders[i]),
-                      ),
+                StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _db.collection('orders').orderBy('createdAt', descending: true).limit(50).snapshots(),
+                  builder: (_, snap) {
+                    if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+                    final docs = snap.data!.docs;
+                    if (docs.isEmpty) {
+                      return const Center(child: Text('Abhi koi order nahi aaya.', style: TextStyle(fontSize: 17)));
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.all(14),
+                      itemCount: docs.length,
+                      itemBuilder: (_, i) => _buildAdminOrderCard(docs[i]),
+                    );
+                  },
+                ),
               ],
             ),
           ),
@@ -885,7 +1114,12 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     );
   }
 
-  Widget _buildAdminOrderCard(BakeryOrder o) {
+  Widget _buildAdminOrderCard(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+    final o = doc.data();
+    final items = (o['items'] as List<dynamic>?) ?? [];
+    final total = (o['totalAmount'] as num?)?.toDouble() ?? 0.0;
+    final status = (o['status'] ?? 'Pending').toString();
+
     return Card(
       color: Colors.white,
       margin: const EdgeInsets.only(bottom: 12),
@@ -897,22 +1131,28 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Order #${o.orderId}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-                Text('Rs. ${o.totalAmount.toInt()}',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
+                Text('Order #${o['orderId'] ?? ''}',
+                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                Text('Rs. ${total.toInt()}',
+                    style: const TextStyle(
+                        fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
               ],
             ),
-            Text('${o.customerName} | ${o.customerPhone}'),
-            Text('Address: ${o.address}'),
-            const SizedBox(height: 4),
-            Text(o.items.map((e) => '${e.quantity}x ${e.product.name} (${e.selectedWeight})').join(', ')),
+            Text('${o['customerName']} | ${o['customerPhone']}'),
+            Text('${o['orderType']} • ${o['paymentMethod']}'),
+            Text('Address: ${o['address']}'),
+            const SizedBox(height: 6),
+            Text(
+              items.map((e) => '${e['quantity']}x ${e['name']} (${e['weight']})').join(', '),
+              style: const TextStyle(color: Color(0xFF5C432D)),
+            ),
             const SizedBox(height: 8),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 const Text('Status Change:', style: TextStyle(fontWeight: FontWeight.bold)),
-                          DropdownButton<String>(
-                  value: o.status,
+                DropdownButton<String>(
+                  value: status,
                   items: const [
                     DropdownMenuItem(value: 'Pending', child: Text('Pending')),
                     DropdownMenuItem(value: 'Baking', child: Text('Baking')),
@@ -920,13 +1160,48 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
                   ],
                   onChanged: (v) {
-                    if (v != null) setState(() => o.status = v);
+                    if (v != null) {
+                      _db.collection('orders').doc(doc.id).update({'status': v});
+                    }
                   },
                 ),
               ],
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  void _showChangePinDialog() {
+    final ctrl = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Naya Admin PIN Set Karein'),
+        content: TextField(
+          controller: ctrl,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(labelText: 'Naya PIN (e.g. 4567)'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () async {
+              final newPin = ctrl.text.trim();
+              if (newPin.length >= 4) {
+                await _db.collection('config').doc('settings').set(
+                  {'adminPin': newPin},
+                  SetOptions(merge: true),
+                );
+                if (!mounted) return;
+                setState(() => _adminPin = newPin);
+                Navigator.pop(ctx);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
       ),
     );
   }
@@ -941,10 +1216,11 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
           ElevatedButton(
-            onPressed: () {
+            onPressed: () async {
               final val = double.tryParse(ctrl.text.trim());
               if (val != null && val > 0) {
-                setState(() => p.price = val);
+                await _db.collection('products').doc(p.id).update({'price': val});
+                if (!mounted) return;
                 Navigator.pop(ctx);
               }
             },
@@ -991,24 +1267,20 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
           actions: [
             TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 final price = double.tryParse(priceCtrl.text.trim());
                 if (nameCtrl.text.trim().isNotEmpty && price != null && price > 0) {
-                  setState(() {
-                    _products.insert(
-                      0,
-                      BakeryProduct(
-                        id: DateTime.now().millisecondsSinceEpoch.toString(),
-                        name: nameCtrl.text.trim(),
-                        category: cat,
-                        price: price,
-                        weight: weightCtrl.text.trim().isEmpty ? '1 Pack' : weightCtrl.text.trim(),
-                        supportsPounds: cat == 'Cakes',
-                        ingredients: ingCtrl.text.trim(),
-                        imageUrl: imgCtrl.text.trim(),
-                      ),
-                    );
+                  await _db.collection('products').add({
+                    'name': nameCtrl.text.trim(),
+                    'category': cat,
+                    'price': price,
+                    'weight': weightCtrl.text.trim().isEmpty ? '1 Pack' : weightCtrl.text.trim(),
+                    'supportsPounds': cat == 'Cakes',
+                    'ingredients': ingCtrl.text.trim(),
+                    'imageUrl': imgCtrl.text.trim(),
+                    'createdAt': DateTime.now().millisecondsSinceEpoch,
                   });
+                  if (!mounted) return;
                   Navigator.pop(ctx);
                 }
               },
@@ -1043,3 +1315,4 @@ class _ProductImage extends StatelessWidget {
     );
   }
 }
+  
