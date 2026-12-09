@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-
+import 'dart:convert';
+import 'package:image_picker/image_picker.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
@@ -1215,25 +1216,65 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
 
   void _showEditPriceDialog(BakeryProduct p) {
     final ctrl = TextEditingController(text: p.price.toInt().toString());
+    String? newBase64;
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${p.name} ki Price'),
-        content: TextField(controller: ctrl, keyboardType: TextInputType.number),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              final val = double.tryParse(ctrl.text.trim());
-              if (val != null && val > 0) {
-                await _db.collection('products').doc(p.id).update({'price': val});
-                if (!mounted) return;
-                Navigator.pop(ctx);
-              }
-            },
-            child: const Text('Save'),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text('${p.name} Edit Karein'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: ctrl,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Price (Rs.)'),
+              ),
+              const SizedBox(height: 12),
+              if (newBase64 != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _ProductImage(imageUrl: newBase64!, height: 90, width: 90),
+                  ),
+                ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.photo_library),
+                label: Text(newBase64 == null ? 'Nayi Photo Chunein' : 'Photo Select Ho Gayi'),
+                onPressed: () async {
+                  final XFile? img = await ImagePicker().pickImage(
+                    source: ImageSource.gallery,
+                    maxWidth: 480,
+                    maxHeight: 480,
+                    imageQuality: 55,
+                  );
+                  if (img != null) {
+                    final bytes = await img.readAsBytes();
+                    if (bytes.lengthInBytes <= 450000) {
+                      setD(() => newBase64 = 'data:image/jpeg;base64,${base64Encode(bytes)}');
+                    }
+                  }
+                },
+              ),
+            ],
           ),
-        ],
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+            ElevatedButton(
+              onPressed: () async {
+                final val = double.tryParse(ctrl.text.trim());
+                if (val != null && val > 0) {
+                  final Map<String, dynamic> updates = {'price': val};
+                  if (newBase64 != null) updates['imageUrl'] = newBase64;
+                  await _db.collection('products').doc(p.id).update(updates);
+                  if (ctx.mounted) Navigator.pop(ctx);
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1246,6 +1287,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     final imgCtrl = TextEditingController(
         text: 'https://images.unsplash.com/photo-1578985545062-69928b1d9587?w=600');
     String cat = 'Cakes';
+    String? pickedBase64;
 
     showDialog(
       context: context,
@@ -1256,6 +1298,46 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (pickedBase64 != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: _ProductImage(imageUrl: pickedBase64!, height: 110, width: 110),
+                    ),
+                  ),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF5D3A1A),
+                      foregroundColor: Colors.white,
+                    ),
+                    icon: const Icon(Icons.photo_library),
+                    label: Text(pickedBase64 == null ? 'Gallery se Photo Chunein' : 'Photo Badlein'),
+                    onPressed: () async {
+                      final XFile? img = await ImagePicker().pickImage(
+                        source: ImageSource.gallery,
+                        maxWidth: 480,
+                        maxHeight: 480,
+                        imageQuality: 55,
+                      );
+                      if (img != null) {
+                        final bytes = await img.readAsBytes();
+                        if (bytes.lengthInBytes > 450000) {
+                          if (ctx.mounted) {
+                            ScaffoldMessenger.of(ctx).showSnackBar(
+                              const SnackBar(content: Text('Photo bohot badi hai, koi aur chunein!')),
+                            );
+                          }
+                          return;
+                        }
+                        setD(() => pickedBase64 = 'data:image/jpeg;base64,${base64Encode(bytes)}');
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(height: 8),
                 TextField(controller: nameCtrl, decoration: const InputDecoration(labelText: 'Product Naam')),
                 DropdownButtonFormField<String>(
                   value: cat,
@@ -1267,7 +1349,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                 TextField(controller: priceCtrl, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price (Rs.)')),
                 TextField(controller: weightCtrl, decoration: const InputDecoration(labelText: 'Weight')),
                 TextField(controller: ingCtrl, decoration: const InputDecoration(labelText: 'Ingredients')),
-                TextField(controller: imgCtrl, decoration: const InputDecoration(labelText: 'Photo URL')),
+                if (pickedBase64 == null)
+                  TextField(controller: imgCtrl, decoration: const InputDecoration(labelText: 'Ya Photo URL (Optional)')),
               ],
             ),
           ),
@@ -1284,11 +1367,10 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
                     'weight': weightCtrl.text.trim().isEmpty ? '1 Pack' : weightCtrl.text.trim(),
                     'supportsPounds': cat == 'Cakes',
                     'ingredients': ingCtrl.text.trim(),
-                    'imageUrl': imgCtrl.text.trim(),
+                    'imageUrl': pickedBase64 ?? imgCtrl.text.trim(),
                     'createdAt': DateTime.now().millisecondsSinceEpoch,
                   });
-                  if (!mounted) return;
-                  Navigator.pop(ctx);
+                  if (ctx.mounted) Navigator.pop(ctx);
                 }
               },
               child: const Text('Add'),
@@ -1454,17 +1536,35 @@ class _ProductImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (imageUrl.startsWith('data:image')) {
+      try {
+        final base64Str = imageUrl.split(',').last;
+        return Image.memory(
+          base64Decode(base64Str),
+          height: height,
+          width: width,
+          fit: BoxFit.cover,
+          errorBuilder: (_, __, ___) => _fallback(),
+        );
+      } catch (_) {
+        return _fallback();
+      }
+    }
     return Image.network(
       imageUrl,
       height: height,
       width: width,
       fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(
-        height: height,
-        width: width,
-        color: const Color(0xFFF0DFCA),
-        child: const Icon(Icons.bakery_dining, color: Color(0xFF5D3A1A), size: 36),
-      ),
+      errorBuilder: (_, __, ___) => _fallback(),
+    );
+  }
+
+  Widget _fallback() {
+    return Container(
+      height: height,
+      width: width,
+      color: const Color(0xFFF0DFCA),
+      child: const Icon(Icons.bakery_dining, color: Color(0xFF5D3A1A), size: 36),
     );
   }
 }
