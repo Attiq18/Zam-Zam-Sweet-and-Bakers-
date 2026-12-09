@@ -25,7 +25,19 @@ jobs:
           flutter create --project-name zamzam --org com.food /tmp/app
           rm -rf /tmp/app/lib
           cp -r lib /tmp/app/lib
-          if [ -f icon.png ]; then cp icon.png /tmp/app/icon.png; fi
+          ICON_FILE=""
+          if [ -f icon.png ]; then
+            cp icon.png /tmp/app/icon.png
+            ICON_FILE="icon.png"
+          elif [ -f 1796804831957.jpg ]; then
+            if command -v convert >/dev/null 2>&1; then
+              convert 1796804831957.jpg /tmp/app/icon.png
+              ICON_FILE="icon.png"
+            else
+              cp 1796804831957.jpg /tmp/app/icon.jpg
+              ICON_FILE="icon.jpg"
+            fi
+          fi
           sed -i 's|android:label="zamzam"|android:label="Zam Zam Bakers"|' /tmp/app/android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' /tmp/app/android/app/src/main/AndroidManifest.xml
           cd /tmp/app
@@ -35,8 +47,9 @@ jobs:
             printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle
           fi
           flutter pub add firebase_core cloud_firestore
-          if [ -f icon.png ]; then
-            printf '\nflutter_launcher_icons:\n  android: true\n  ios: true\n  image_path: "icon.png"\n' >> pubspec.yaml
+          if [ -n "$ICON_FILE" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            printf '\nflutter_launcher_icons:\n  android: true\n  ios: true\n  image_path: "%s"\n  adaptive_icon_background: "#5D3A1A"\n  adaptive_icon_foreground: "%s"\n' "$ICON_FILE" "$ICON_FILE" >> pubspec.yaml
             flutter pub add --dev flutter_launcher_icons
             dart run flutter_launcher_icons
           fi
