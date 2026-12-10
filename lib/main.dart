@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:image_picker/image_picker.dart';
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/services.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
@@ -110,6 +111,8 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   bool _hasInternet = false;
   bool _checkingNet = true;
   Timer? _netTimer;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _orderAlertSub;
+  String? _lastSeenOrderDocId;
   String _trackPhoneFilter = '';
 
   final List<CartItem> _cart = [];
@@ -216,6 +219,52 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
     } catch (_) {}
     _verifyInternet();
     _netTimer = Timer.periodic(const Duration(seconds: 5), (_) => _verifyInternet());
+    _orderAlertSub = _db
+        .collection('orders')
+        .orderBy('createdAt', descending: true)
+        .limit(1)
+        .snapshots()
+        .listen((snap) {
+      if (snap.docs.isEmpty) return;
+      final doc = snap.docs.first;
+      if (_lastSeenOrderDocId == null) {
+        _lastSeenOrderDocId = doc.id;
+        return;
+      }
+      if (doc.id != _lastSeenOrderDocId) {
+        _lastSeenOrderDocId = doc.id;
+        if (_adminUnlocked && mounted) {
+          final d = doc.data();
+          SystemSound.play(SystemSoundType.alert);
+          HapticFeedback.heavyImpact();
+          showDialog(
+            context: context,
+            builder: (ctx) => AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.notifications_active, color: Color(0xFFD48C2A)),
+                  const SizedBox(width: 8),
+                  Expanded(child: Text('Naya Order #${d['orderId'] ?? ''}!')),
+                ],
+              ),
+              content: Text(
+                'Customer: ${d['customerName']} (${d['customerPhone']})\nTotal: Rs. ${(d['totalAmount'] as num?)?.toInt() ?? 0}\nType: ${d['orderType']}',
+              ),
+              actions: [
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF5D3A1A),
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Order Dekhein'),
+                ),
+              ],
+            ),
+          );
+        }
+      }
+    });
     _initFirestoreData();
   }
 Future<void> _verifyInternet() async {
@@ -277,6 +326,7 @@ Future<void> _verifyInternet() async {
     _pinCtrl.dispose();
     _trackPhoneCtrl.dispose();
     _netTimer?.cancel();
+    _orderAlertSub?.cancel();
     super.dispose();
   }
 
@@ -1177,7 +1227,8 @@ void _showAdminLoginDialog(String adminPin) {
                 })
             .toList(),
       });
-
+      final summary = _cart.map((e) => '${e.quantity}x ${e.product.name}').join(', ');
+      _sendNtfyAlert(orderId, name, phone, total, summary);
       if (!mounted) return;
       setState(() {
         _myOrderIds.add(orderId);
@@ -1198,7 +1249,19 @@ void _showAdminLoginDialog(String adminPin) {
       );
     }
   }
-
+Future<void> _sendNtfyAlert(
+      String orderId, String name, String phone, double total, String summary) async {
+    try {
+      final client = HttpClient();
+      final req = await client.postUrl(Uri.parse('https://ntfy.sh/zamzam-bakers-356377'));
+      req.headers.set('Title', 'Naya Order #$orderId!');
+      req.headers.set('Priority', 'urgent');
+      req.headers.set('Tags', 'cake,bell');
+      req.add(utf8.encode('$name ($phone)\nTotal: Rs. ${total.toInt()}\nItems: $summary'));
+      await req.close().timeout(const Duration(seconds: 5));
+      client.close();
+    } catch (_) {}
+}
   Widget _buildTrackingPage() {
     const stages = ['Pending', 'Baking', 'On The Way', 'Delivered'];
     return Column(
