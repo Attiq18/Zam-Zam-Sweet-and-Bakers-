@@ -104,6 +104,7 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
   String _searchQuery = '';
   String _orderType = 'Delivery';
   String _paymentMethod = 'Cash on Delivery';
+  bool _roleSelected = false;
   bool _adminUnlocked = false;
   bool _placingOrder = false;
   bool _hasInternet = false;
@@ -517,11 +518,20 @@ bool _isKgCategory(String cat) =>
         final adminPin = (cfg['adminPin'] ?? '1234').toString();
         final offerImageUrl = (cfg['offerImageUrl'] ?? '').toString();
 
+        if (!_roleSelected) {
+          return _buildRoleSelectionScreen(bakeryName, bakerySubtitle, adminPin);
+        }
+
+        if (_adminUnlocked) {
+          return Scaffold(
+            body: SafeArea(child: _buildAdminPage(cfg, adminPin)),
+          );
+        }
+
         final pages = [
           _buildHomePage(bakeryName, bakerySubtitle, offerTitle, offerText, offerSubtext, offerImageUrl),
           _buildCartPage(deliveryFee, paymentAccount),
           _buildTrackingPage(),
-          _buildAdminPage(cfg, adminPin),
         ];
 
         return Scaffold(
@@ -542,14 +552,12 @@ bool _isKgCategory(String cat) =>
                 label: 'Cart',
               ),
               const NavigationDestination(icon: Icon(Icons.local_shipping), label: 'Track'),
-              const NavigationDestination(icon: Icon(Icons.admin_panel_settings), label: 'Admin'),
             ],
           ),
         );
       },
     );
   }
-
   Widget _buildHomePage(
     String bakeryName,
     String bakerySubtitle,
@@ -1335,7 +1343,7 @@ void _showRatingDialog(String docId) {
                           style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold)),
                       IconButton(
                         icon: const Icon(Icons.lock, color: Colors.white),
-                        onPressed: () => setState(() => _adminUnlocked = false),
+                        onPressed: () => setState(() { _adminUnlocked = false; _roleSelected = false; _tabIndex = 0; }),
                       ),
                     ],
                   ),
