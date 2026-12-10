@@ -515,9 +515,10 @@ bool _isKgCategory(String cat) =>
         final deliveryFee = (cfg['deliveryFee'] as num?)?.toDouble() ?? 150.0;
         final paymentAccount = (cfg['paymentAccount'] ?? '0300-1234567 (Zam Zam Bakers)').toString();
         final adminPin = (cfg['adminPin'] ?? '1234').toString();
+        final offerImageUrl = (cfg['offerImageUrl'] ?? '').toString();
 
         final pages = [
-          _buildHomePage(bakeryName, bakerySubtitle, offerTitle, offerText, offerSubtext),
+          _buildHomePage(bakeryName, bakerySubtitle, offerTitle, offerText, offerSubtext, offerImageUrl),
           _buildCartPage(deliveryFee, paymentAccount),
           _buildTrackingPage(),
           _buildAdminPage(cfg, adminPin),
@@ -555,6 +556,7 @@ bool _isKgCategory(String cat) =>
     String offerTitle,
     String offerText,
     String offerSubtext,
+    String offerImageUrl,
   ) {
     return Column(
       children: [
@@ -666,7 +668,20 @@ bool _isKgCategory(String cat) =>
                             ],
                           ),
                         ),
-                        const Icon(Icons.cake, color: Colors.white, size: 50),
+                        const SizedBox(width: 10),
+                        offerImageUrl.isNotEmpty
+                            ? Container(
+                                padding: const EdgeInsets.all(2),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: _ProductImage(imageUrl: offerImageUrl, height: 74, width: 74),
+                                ),
+                              )
+                            : const Icon(Icons.cake, color: Colors.white, size: 50),
                       ],
                     ),
                   ),
@@ -1173,8 +1188,8 @@ bool _isKgCategory(String cat) =>
       ],
     );
   }
-  void _showRatingDialog(String docId) {
-    int stars = 5;
+void _showRatingDialog(String docId) {
+    int stars = 0;
     final revCtrl = TextEditingController();
     showDialog(
       context: context,
@@ -1184,8 +1199,8 @@ bool _isKgCategory(String cat) =>
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Stars select karein:'),
-              const SizedBox(height: 10),
+              const Text('Stars tap karke select karein:'),
+              const SizedBox(height: 8),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(5, (i) {
@@ -1194,18 +1209,23 @@ bool _isKgCategory(String cat) =>
                     icon: Icon(
                       val <= stars ? Icons.star : Icons.star_border,
                       color: const Color(0xFFD48C2A),
-                      size: 34,
+                      size: 36,
                     ),
                     onPressed: () => setD(() => stars = val),
                   );
                 }),
               ),
-              const SizedBox(height: 10),
+              Text(
+                stars == 0 ? 'Koi star select karein (1-5)' : '$stars / 5 Stars selected',
+                style: const TextStyle(fontSize: 13, color: Color(0xFF7A5B40)),
+              ),
+              const SizedBox(height: 12),
               TextField(
                 controller: revCtrl,
-                maxLines: 2,
+                maxLines: 3,
                 decoration: const InputDecoration(
-                  labelText: 'Apna Review likhein (Optional)',
+                  labelText: 'Apna Comment / Review likhein',
+                  hintText: 'Khana ya service kaisi lagi...',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -1219,6 +1239,12 @@ bool _isKgCategory(String cat) =>
                 foregroundColor: Colors.white,
               ),
               onPressed: () async {
+                if (stars == 0) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Pehle kam az kam 1 star select karein!')),
+                  );
+                  return;
+                }
                 await _db.collection('orders').doc(docId).update({
                   'rating': stars,
                   'review': revCtrl.text.trim(),
@@ -1227,7 +1253,7 @@ bool _isKgCategory(String cat) =>
                 if (mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(
-                      content: Text('Rating dene ka shukriya!'),
+                      content: Text('Rating aur comment dene ka shukriya!'),
                       backgroundColor: Colors.green,
                     ),
                   );
@@ -1704,6 +1730,7 @@ class _AdminSettingsTabState extends State<_AdminSettingsTab> {
   late final TextEditingController _feeCtrl;
   late final TextEditingController _payCtrl;
   late final TextEditingController _pinCtrl;
+  late String _offerImageUrl;
   bool _saving = false;
 
   @override
@@ -1718,6 +1745,7 @@ class _AdminSettingsTabState extends State<_AdminSettingsTab> {
     _feeCtrl = TextEditingController(text: ((c['deliveryFee'] as num?)?.toInt() ?? 150).toString());
     _payCtrl = TextEditingController(text: (c['paymentAccount'] ?? '0300-1234567 (Zam Zam Bakers)').toString());
     _pinCtrl = TextEditingController(text: (c['adminPin'] ?? '1234').toString());
+    _offerImageUrl = (c['offerImageUrl'] ?? '').toString();
   }
 
   @override
@@ -1744,6 +1772,7 @@ class _AdminSettingsTabState extends State<_AdminSettingsTab> {
         'offerTitle': _offerTitleCtrl.text.trim(),
         'offerText': _offerTextCtrl.text.trim(),
         'offerSubtext': _offerSubCtrl.text.trim(),
+        'offerImageUrl': _offerImageUrl,
         'deliveryFee': fee,
         'paymentAccount': _payCtrl.text.trim(),
         'adminPin': pin,
@@ -1793,6 +1822,74 @@ class _AdminSettingsTabState extends State<_AdminSettingsTab> {
         TextField(
           controller: _offerSubCtrl,
           decoration: const InputDecoration(labelText: 'Offer Subtitle', filled: true, fillColor: Colors.white),
+        ),
+        const SizedBox(height: 10),
+        const Text('Offer Par Kis Item Ki Photo/Icon Show Ho:',
+            style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
+        const SizedBox(height: 6),
+        if (_offerImageUrl.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: _ProductImage(imageUrl: _offerImageUrl, height: 60, width: 60),
+                ),
+                const SizedBox(width: 10),
+                TextButton(
+                  onPressed: () => setState(() => _offerImageUrl = ''),
+                  child: const Text('Photo Hatayein', style: TextStyle(color: Colors.red)),
+                ),
+              ],
+            ),
+          ),
+        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: widget.db.collection('products').orderBy('createdAt', descending: true).snapshots(),
+          builder: (_, snap) {
+            final docs = snap.data?.docs ?? [];
+            if (docs.isEmpty) return const SizedBox.shrink();
+            return DropdownButtonFormField<String>(
+              value: null,
+              decoration: const InputDecoration(
+                labelText: 'Product se Photo Chunein (Optional)',
+                filled: true,
+                fillColor: Colors.white,
+              ),
+              items: docs.map((d) {
+                final data = d.data();
+                return DropdownMenuItem<String>(
+                  value: d.id,
+                  child: Text((data['name'] ?? '').toString()),
+                );
+              }).toList(),
+              onChanged: (id) {
+                if (id != null) {
+                  final found = docs.firstWhere((d) => d.id == id).data();
+                  setState(() => _offerImageUrl = (found['imageUrl'] ?? '').toString());
+                }
+              },
+            );
+          },
+        ),
+        const SizedBox(height: 8),
+        ElevatedButton.icon(
+          icon: const Icon(Icons.photo_library),
+          label: const Text('Ya Gallery se Offer Photo Chunein'),
+          onPressed: () async {
+            final XFile? img = await ImagePicker().pickImage(
+              source: ImageSource.gallery,
+              maxWidth: 480,
+              maxHeight: 480,
+              imageQuality: 55,
+            );
+            if (img != null) {
+              final bytes = await img.readAsBytes();
+              if (bytes.lengthInBytes <= 450000) {
+                setState(() => _offerImageUrl = 'data:image/jpeg;base64,${base64Encode(bytes)}');
+              }
+            }
+          },
         ),
         const SizedBox(height: 10),
         TextField(
