@@ -507,6 +507,11 @@ bool _isKgCategory(String cat) =>
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
       stream: _db.collection('config').doc('settings').snapshots(),
       builder: (context, cfgSnap) {
+        if (!cfgSnap.hasData) {
+          return const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
         final cfg = cfgSnap.data?.data() ?? {};
         final bakeryName = (cfg['bakeryName'] ?? 'Zam Zam Sweet & Bakers').toString();
         final bakerySubtitle = (cfg['bakerySubtitle'] ?? 'Fresh Cakes, Pastries & Bakery Items').toString();
@@ -664,7 +669,7 @@ bool _isKgCategory(String cat) =>
     );
   }
 
-  void _showAdminLoginDialog(String adminPin) {
+void _showAdminLoginDialog(String adminPin) {
     _pinCtrl.clear();
     showDialog(
       context: context,
@@ -675,7 +680,7 @@ bool _isKgCategory(String cat) =>
           obscureText: true,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(
-            labelText: 'Secret PIN (Default: 1234)',
+            labelText: 'Secret PIN Darj Karein',
             border: OutlineInputBorder(),
           ),
         ),
@@ -686,19 +691,29 @@ bool _isKgCategory(String cat) =>
               backgroundColor: const Color(0xFF5D3A1A),
               foregroundColor: Colors.white,
             ),
-            onPressed: () {
-              if (_pinCtrl.text.trim() == adminPin) {
+            onPressed: () async {
+              String realPin = adminPin;
+              try {
+                final snap = await _db.collection('config').doc('settings').get();
+                final p = snap.data()?['adminPin']?.toString();
+                if (p != null && p.isNotEmpty) realPin = p;
+              } catch (_) {}
+              if (_pinCtrl.text.trim() == realPin) {
                 _pinCtrl.clear();
-                Navigator.pop(ctx);
-                setState(() {
-                  _roleSelected = true;
-                  _adminUnlocked = true;
-                  _tabIndex = 0;
-                });
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (mounted) {
+                  setState(() {
+                    _roleSelected = true;
+                    _adminUnlocked = true;
+                    _tabIndex = 0;
+                  });
+                }
               } else {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Galat PIN!'), backgroundColor: Colors.red),
-                );
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(ctx).showSnackBar(
+                    const SnackBar(content: Text('Galat PIN!'), backgroundColor: Colors.red),
+                  );
+                }
               }
             },
             child: const Text('Login'),
@@ -706,7 +721,7 @@ bool _isKgCategory(String cat) =>
         ],
       ),
     );
-  }
+}
   Widget _buildHomePage(
     String bakeryName,
     String bakerySubtitle,
@@ -1279,22 +1294,50 @@ bool _isKgCategory(String cat) =>
                                         style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: done ? FontWeight.bold : FontWeight.normal)),
-                                    if (status == 'Delivered') ...[
+                                  ],
+                                ),
+                              );
+                            }),
+                          ),
+                          const Divider(height: 20),
+                          Text('Total Bill: Rs. ${total.toInt()}',
+                              style: const TextStyle(
+                                  fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
+                          if (status == 'Delivered') ...[
                             const Divider(height: 20),
                             if (rating == 0)
-                              SizedBox(
-                                width: double.infinity,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: const Color(0xFFD48C2A),
-                                    foregroundColor: Colors.white,
-                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text('Order Kaisa Laga? Stars & Comment Dein:',
+                                      style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF3E2510))),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: List.generate(
+                                      5,
+                                      (s) => IconButton(
+                                        icon: const Icon(Icons.star_border,
+                                            color: Color(0xFFD48C2A), size: 32),
+                                        onPressed: () => _showRatingDialog(docs[i].id, s + 1),
+                                      ),
+                                    ),
                                   ),
-                                  icon: const Icon(Icons.star),
-                                  label: const Text('Order ki Rating Dein (1-5 Stars)',
-                                      style: TextStyle(fontWeight: FontWeight.bold)),
-                                  onPressed: () => _showRatingDialog(docs[i].id),
-                                ),
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: ElevatedButton.icon(
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: const Color(0xFFD48C2A),
+                                        foregroundColor: Colors.white,
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                      icon: const Icon(Icons.rate_review),
+                                      label: const Text('Rating aur Comment Likhein',
+                                          style: TextStyle(fontWeight: FontWeight.bold)),
+                                      onPressed: () => _showRatingDialog(docs[i].id),
+                                    ),
+                                  ),
+                                ],
                               )
                             else
                               Column(
@@ -1324,15 +1367,6 @@ bool _isKgCategory(String cat) =>
                                 ],
                               ),
                           ],
-                                  ],
-                                ),
-                              );
-                            }),
-                          ),
-                          const Divider(height: 20),
-                          Text('Total Bill: Rs. ${total.toInt()}',
-                              style: const TextStyle(
-                                  fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
                         ],
                       ),
                     ),
@@ -1345,8 +1379,8 @@ bool _isKgCategory(String cat) =>
       ],
     );
   }
-void _showRatingDialog(String docId) {
-    int stars = 0;
+void _showRatingDialog(String docId, [int initialStars = 0]) {
+  int stars = initialStars;
     final revCtrl = TextEditingController();
     showDialog(
       context: context,
