@@ -558,6 +558,155 @@ bool _isKgCategory(String cat) =>
       },
     );
   }
+  Widget _buildRoleSelectionScreen(String bakeryName, String bakerySubtitle, String adminPin) {
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFF5D3A1A), width: 2),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset(
+                      'assets/logo.jpg',
+                      height: 110,
+                      width: 110,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.bakery_dining,
+                        color: Color(0xFF5D3A1A),
+                        size: 80,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  bakeryName,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF3E2510),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  bakerySubtitle,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 14, color: Color(0xFF7A5B40)),
+                ),
+                const SizedBox(height: 36),
+                const Text(
+                  'Aap Kaun Hain?',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF5D3A1A),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF5D3A1A),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    icon: const Icon(Icons.shopping_bag, size: 26),
+                    label: const Text(
+                      'Main Customer Hoon',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () {
+                      setState(() {
+                        _roleSelected = true;
+                        _adminUnlocked = false;
+                        _tabIndex = 0;
+                      });
+                    },
+                  ),
+                ),
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFF5D3A1A),
+                      side: const BorderSide(color: Color(0xFF5D3A1A), width: 2),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                    ),
+                    icon: const Icon(Icons.admin_panel_settings, size: 26),
+                    label: const Text(
+                      'Main Admin / Owner Hoon',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                    ),
+                    onPressed: () => _showAdminLoginDialog(adminPin),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAdminLoginDialog(String adminPin) {
+    _pinCtrl.clear();
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Admin Login'),
+        content: TextField(
+          controller: _pinCtrl,
+          obscureText: true,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            labelText: 'Secret PIN (Default: 1234)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF5D3A1A),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () {
+              if (_pinCtrl.text.trim() == adminPin) {
+                _pinCtrl.clear();
+                Navigator.pop(ctx);
+                setState(() {
+                  _roleSelected = true;
+                  _adminUnlocked = true;
+                  _tabIndex = 0;
+                });
+              } else {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Galat PIN!'), backgroundColor: Colors.red),
+                );
+              }
+            },
+            child: const Text('Login'),
+          ),
+        ],
+      ),
+    );
+  }
   Widget _buildHomePage(
     String bakeryName,
     String bakerySubtitle,
