@@ -1026,6 +1026,19 @@ void _showAdminLoginDialog(String adminPin) {
           child: const Text('Aapka Cart & Order',
               style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
         ),
+        if (DateTime.now().hour < 11)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            color: const Color(0xFFD48C2A),
+            child: Text(
+              DateTime.now().hour < 4
+                  ? 'Bakery Abhi Band Hai — Bakery Suba 11:00 AM baje khulegi'
+                  : 'Bakery Abhi Band Hai — Bakery 11:00 AM baje khulegi',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+          ),
         Expanded(
           child: _cart.isEmpty
               ? const Center(
@@ -1194,6 +1207,39 @@ void _showAdminLoginDialog(String adminPin) {
   }
 
   Future<void> _submitOrder(double total) async {
+    final int hour = DateTime.now().hour;
+    if (hour < 11) {
+      final String msg = hour < 6
+          ? 'Bakery Suba 11:00 AM baje khulegi!'
+          : 'Bakery 11:00 AM baje khulegi!';
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.access_time_filled, color: Color(0xFFD48C2A)),
+              SizedBox(width: 8),
+              Expanded(child: Text('Bakery Abhi Band Hai')),
+            ],
+          ),
+          content: Text(
+            '$msg\n\nOrder sirf suba 11:00 AM se raat 12:00 AM tak hota hai.',
+            style: const TextStyle(fontSize: 16),
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF5D3A1A),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Theek Hai'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
     final name = _nameCtrl.text.trim();
     final phone = _phoneCtrl.text.trim();
     final address = _orderType == 'Takeaway' ? 'Bakery se Takeaway' : _addressCtrl.text.trim();
@@ -1749,7 +1795,9 @@ void _showRatingDialog(String docId, [int initialStars = 0]) {
                     }
                   },
                 ),
-                if (rating > 0) ...[
+                ],
+            ),
+            if (rating > 0) ...[
               const Divider(height: 16),
               Row(
                 children: [
@@ -1770,8 +1818,6 @@ void _showRatingDialog(String docId, [int initialStars = 0]) {
                   child: Text('"$review"', style: const TextStyle(color: Color(0xFF5C432D))),
                 ),
             ],
-              ],
-            ),
           ],
         ),
       ),
