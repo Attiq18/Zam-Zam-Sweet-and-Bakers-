@@ -582,7 +582,10 @@ bool _isKgCategory(String cat) =>
             body: SafeArea(child: _buildAdminPage(cfg, adminPin)),
           );
         }
-
+final int nowHour = DateTime.now().hour;
+        if (nowHour < 11) {
+          return _buildBakeryClosedScreen(bakeryName, nowHour);
+        }
         final pages = [
           _buildHomePage(bakeryName, bakerySubtitle, offerTitle, offerText, offerSubtext, offerImageUrl),
           _buildCartPage(deliveryFee, paymentAccount),
@@ -611,6 +614,106 @@ bool _isKgCategory(String cat) =>
           ),
         );
       },
+    );
+  }
+  Widget _buildBakeryClosedScreen(String bakeryName, int hour) {
+    final String msg = hour < 4
+        ? 'Bakery Suba 11:00 AM Baje Khulegi!'
+        : 'Bakery 11:00 AM Baje Khulegi!';
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(color: const Color(0xFF5D3A1A), width: 2),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: Image.asset(
+                      'assets/logo.jpg',
+                      height: 100,
+                      width: 100,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => const Icon(
+                        Icons.access_time_filled,
+                        color: Color(0xFF5D3A1A),
+                        size: 80,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Text(
+                  bakeryName,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF3E2510),
+                  ),
+                ),
+                const SizedBox(height: 24),
+                const Icon(Icons.access_time_filled, size: 64, color: Color(0xFFD48C2A)),
+                const SizedBox(height: 14),
+                const Text(
+                  'Bakery Abhi Band Hai',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF5D3A1A),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  msg,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFD48C2A),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'Order Timing: Suba 11:00 AM se Raat 12:00 AM tak',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 15, color: Color(0xFF7A5B40)),
+                ),
+                const SizedBox(height: 26),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton.icon(
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF5D3A1A),
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    ),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Dobara Check Karein', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    onPressed: () => setState(() {}),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextButton.icon(
+                  icon: const Icon(Icons.arrow_back, color: Color(0xFF5D3A1A)),
+                  label: const Text('Wapis Jayein', style: TextStyle(fontSize: 16, color: Color(0xFF5D3A1A))),
+                  onPressed: () => setState(() => _roleSelected = false),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
   Widget _buildRoleSelectionScreen(String bakeryName, String bakerySubtitle, String adminPin) {
@@ -1026,19 +1129,6 @@ void _showAdminLoginDialog(String adminPin) {
           child: const Text('Aapka Cart & Order',
               style: TextStyle(color: Colors.white, fontSize: 21, fontWeight: FontWeight.bold)),
         ),
-        if (DateTime.now().hour < 11)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            color: const Color(0xFFD48C2A),
-            child: Text(
-              DateTime.now().hour < 4
-                  ? 'Bakery Abhi Band Hai — Bakery Suba 11:00 AM baje khulegi'
-                  : 'Bakery Abhi Band Hai — Bakery 11:00 AM baje khulegi',
-              textAlign: TextAlign.center,
-              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-            ),
-          ),
         Expanded(
           child: _cart.isEmpty
               ? const Center(
@@ -1253,6 +1343,34 @@ void _showAdminLoginDialog(String adminPin) {
 
     setState(() => _placingOrder = true);
     try {
+      final prevSnap = await _db
+          .collection('orders')
+          .where('customerPhone', isEqualTo: phone)
+          .get();
+      QueryDocumentSnapshot<Map<String, dynamic>>? unratedDoc;
+      int newestTs = -1;
+      for (final d in prevSnap.docs) {
+        final data = d.data();
+        final st = (data['status'] ?? '').toString();
+        final rt = (data['rating'] as num?)?.toInt() ?? 0;
+        final ts = (data['createdAt'] as num?)?.toInt() ?? 0;
+        if (st == 'Delivered' && rt == 0 && ts > newestTs) {
+          newestTs = ts;
+          unratedDoc = d;
+        }
+      }
+      if (unratedDoc != null) {
+        if (!mounted) return;
+        setState(() => _placingOrder = false);
+        final oldId = (unratedDoc.data()['orderId'] ?? '').toString();
+        _showRatingDialog(
+          unratedDoc.id,
+          0,
+          'Pichle Order #$oldId ki Rating Dein',
+          () => _submitOrder(total),
+        );
+        return;
+      }
       final orderId = 'ZZB-${DateTime.now().millisecondsSinceEpoch.toString().substring(9)}';
       await _db.collection('orders').add({
         'orderId': orderId,
@@ -1378,10 +1496,23 @@ Future<void> _sendNtfyAlert(
                           Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text('Order #${o['orderId'] ?? ''}',
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-                              Text(status,
-                                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
+                              Row(
+                                children: [
+                                  Text('Order #${o['orderId'] ?? ''}',
+                                      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                                  if (status == 'Delivered') ...[
+                                    const SizedBox(width: 6),
+                                    const Icon(Icons.check_circle, color: Colors.green, size: 22),
+                                  ],
+                                ],
+                              ),
+                              Text(
+                                status,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color: status == 'Delivered' ? Colors.green : const Color(0xFF5D3A1A),
+                                ),
+                              ),
                             ],
                           ),
                           const SizedBox(height: 6),
@@ -1488,14 +1619,19 @@ Future<void> _sendNtfyAlert(
       ],
     );
   }
-void _showRatingDialog(String docId, [int initialStars = 0]) {
-  int stars = initialStars;
+void _showRatingDialog(
+    String docId, [
+    int initialStars = 0,
+    String? customTitle,
+    VoidCallback? onRated,
+  ]) {
+    int stars = initialStars;
     final revCtrl = TextEditingController();
     showDialog(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setD) => AlertDialog(
-          title: const Text('Order Kaisa Laga?'),
+          title: Text(customTitle ?? 'Order Kaisa Laga?'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1558,14 +1694,15 @@ void _showRatingDialog(String docId, [int initialStars = 0]) {
                     ),
                   );
                 }
+                if (onRated != null) onRated();
               },
-              child: const Text('Submit'),
+              child: Text(onRated != null ? 'Submit & Order Karein' : 'Submit'),
             ),
           ],
         ),
       ),
     );
-  }
+}
   Widget _buildAdminPage(Map<String, dynamic> cfg, String adminPin) {
     if (!_adminUnlocked) {
       return Center(
@@ -1761,8 +1898,16 @@ void _showRatingDialog(String docId, [int initialStars = 0]) {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text('Order #${o['orderId'] ?? ''}',
-                    style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                Row(
+                  children: [
+                    Text('Order #${o['orderId'] ?? ''}',
+                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+                    if (status == 'Delivered') ...[
+                      const SizedBox(width: 6),
+                      const Icon(Icons.check_circle, color: Colors.green, size: 20),
+                    ],
+                  ],
+                ),
                 Text('Rs. ${total.toInt()}',
                     style: const TextStyle(
                         fontSize: 17, fontWeight: FontWeight.bold, color: Color(0xFF5D3A1A))),
