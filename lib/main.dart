@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(
@@ -266,6 +267,62 @@ class _MainHomeScreenState extends State<MainHomeScreen> {
       }
     });
     _initFirestoreData();
+    _loadSavedCustomer();
+  }
+  Future<void> _loadSavedCustomer() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final phone = prefs.getString('customerPhone') ?? '';
+      final ids = prefs.getStringList('myOrderIds') ?? [];
+      if (mounted) {
+        setState(() {
+          if (phone.isNotEmpty) {
+            _trackPhoneFilter = phone;
+            _trackPhoneCtrl.text = phone;
+          }
+          for (final id in ids) {
+            if (!_myOrderIds.contains(id)) _myOrderIds.add(id);
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _checkUnratedDeliveredOrder() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final savedPhone = (prefs.getString('customerPhone') ?? '').trim();
+      final savedIds = prefs.getStringList('myOrderIds') ?? [];
+      if (savedPhone.isEmpty && savedIds.isEmpty) return;
+
+      final snap = savedPhone.isNotEmpty
+          ? await _db.collection('orders').where('customerPhone', isEqualTo: savedPhone).get()
+          : await _db.collection('orders').orderBy('createdAt', descending: true).limit(20).get();
+
+      QueryDocumentSnapshot<Map<String, dynamic>>? unratedDoc;
+      int newestTs = -1;
+      for (final d in snap.docs) {
+        final data = d.data();
+        final oid = (data['orderId'] ?? '').toString();
+        final phone = (data['customerPhone'] ?? '').toString();
+        final belongs = (savedPhone.isNotEmpty && phone == savedPhone) || savedIds.contains(oid);
+        final st = (data['status'] ?? '').toString();
+        final rt = (data['rating'] as num?)?.toInt() ?? 0;
+        final ts = (data['createdAt'] as num?)?.toInt() ?? 0;
+        if (belongs && st == 'Delivered' && rt == 0 && ts > newestTs) {
+          newestTs = ts;
+          unratedDoc = d;
+        }
+      }
+      if (unratedDoc != null && mounted) {
+        final oldId = (unratedDoc.data()['orderId'] ?? '').toString();
+        _showRatingDialog(
+          unratedDoc.id,
+          0,
+          'Pichle Order #$oldId ki Rating Dein',
+        );
+      }
+    } catch (_) {}
   }
 Future<void> _verifyInternet() async {
     bool ok = false;
@@ -793,6 +850,7 @@ final int nowHour = DateTime.now().hour;
                         _adminUnlocked = false;
                         _tabIndex = 0;
                       });
+                      _checkUnratedDeliveredOrder();
                     },
                   ),
                 ),
@@ -1393,6 +1451,13 @@ void _showAdminLoginDialog(String adminPin) {
       });
       final summary = _cart.map((e) => '${e.quantity}x ${e.product.name}').join(', ');
       _sendNtfyAlert(orderId, name, phone, total, summary);
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('customerPhone', phone);
+        final savedIds = prefs.getStringList('myOrderIds') ?? [];
+        if (!savedIds.contains(orderId)) savedIds.add(orderId);
+        await prefs.setStringList('myOrderIds', savedIds);
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _myOrderIds.add(orderId);
@@ -1921,27 +1986,29 @@ void _showRatingDialog(
               items.map((e) => '${e['quantity']}x ${e['name']} (${e['weight']})').join(', '),
               style: const TextStyle(color: Color(0xFF5C432D)),
             ),
-            const SizedBox(height: 8),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Status Change:', style: TextStyle(fontWeight: FontWeight.bold)),
-                DropdownButton<String>(
-                  value: status,
-                  items: const [
-                    DropdownMenuItem(value: 'Pending', child: Text('Pending')),
-                    DropdownMenuItem(value: 'Baking', child: Text('Baking')),
-                    DropdownMenuItem(value: 'On The Way', child: Text('On The Way')),
-                    DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) {
-                      _db.collection('orders').doc(doc.id).update({'status': v});
-                    }
-                  },
-                ),
+            if (status != 'Delivered') ...[
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Status Change:', style: TextStyle(fontWeight: FontWeight.bold)),
+                  DropdownButton<String>(
+                    value: status,
+                    items: const [
+                      DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                      DropdownMenuItem(value: 'Baking', child: Text('Baking')),
+                      DropdownMenuItem(value: 'On The Way', child: Text('On The Way')),
+                      DropdownMenuItem(value: 'Delivered', child: Text('Delivered')),
+                    ],
+                    onChanged: (v) {
+                      if (v != null) {
+                        _db.collection('orders').doc(doc.id).update({'status': v});
+                      }
+                    },
+                  ),
                 ],
-            ),
+              ),
+            ],
             if (rating > 0) ...[
               const Divider(height: 16),
               Row(
